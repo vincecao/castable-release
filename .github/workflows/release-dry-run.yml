@@ -39,14 +39,4 @@ jobs:
           VERSION: ${{ inputs.version }}
           CHANNEL: ${{ inputs.channel }}
           PLATFORM: ${{ matrix.platform }}
-        run: |
-          PY=python3
-          command -v python3 >/dev/null 2>&1 || PY=python
-          out="$RUNNER_TEMP/castable-release-dry-run"
-          "$PY" scripts/release/make_dry_run.py --output-dir "$out" --version "$VERSION" --channel "$CHANNEL"
-          "$PY" scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
-          "$PY" scripts/release/generate_release_notes.py --manifest "$out/release-manifest.json"
-          "$PY" scripts/release/generate_checksums.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
-          "$PY" scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --require-checksums-file
-          "$PY" scripts/release/smoke_test.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --runner-platform "$PLATFORM"
-          "$PY" scripts/release/upload_candidate.py --tag "v$VERSION" --manifest "$out/release-manifest.json" --artifact-dir "$out" --dry-run
+        run: bash scripts/release/dry_run.sh --output-dir "$RUNNER_TEMP/castable-release-dry-run" --version "$VERSION" --channel "$CHANNEL" --platform "$PLATFORM"

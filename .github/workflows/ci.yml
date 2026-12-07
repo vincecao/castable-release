@@ -25,15 +25,7 @@ jobs:
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
       - name: Run a complete local dry run
-        run: |
-          out="$RUNNER_TEMP/dry-run"
-          python3 scripts/release/make_dry_run.py --output-dir "$out"
-          python3 scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
-          python3 scripts/release/generate_release_notes.py --manifest "$out/release-manifest.json"
-          python3 scripts/release/generate_checksums.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
-          python3 scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --require-checksums-file
-          python3 scripts/release/smoke_test.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --runner-platform linux
-          python3 scripts/release/upload_candidate.py --tag v0.0.1-alpha.1 --manifest "$out/release-manifest.json" --artifact-dir "$out" --dry-run
+        run: bash scripts/release/dry_run.sh --output-dir "$RUNNER_TEMP/dry-run" --platform linux
 
   cross-platform-dry-run:
     strategy:

@@ -19,12 +19,7 @@ Local equivalent:
 
 ```sh
 out=$(mktemp -d)
-python3 scripts/release/make_dry_run.py --output-dir "$out"
-python3 scripts/release/generate_release_notes.py --manifest "$out/release-manifest.json"
-python3 scripts/release/generate_checksums.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
-python3 scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --require-checksums-file
-python3 scripts/release/smoke_test.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
-python3 scripts/release/upload_candidate.py --tag v0.0.1-alpha.1 --manifest "$out/release-manifest.json" --artifact-dir "$out" --dry-run
+bash scripts/release/dry_run.sh --output-dir "$out"
 ```
 
 ## Channels
