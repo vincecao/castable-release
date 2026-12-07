@@ -1,0 +1,52 @@
+name: Release dry run
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version to exercise (no release is created)
+        type: string
+        default: 0.0.1-alpha.1
+        required: true
+      channel:
+        description: Channel matching the version
+        type: choice
+        options: [alpha, beta, rc, stable, test]
+        default: alpha
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux }
+          - { os: macos-latest, platform: macos }
+          - { os: windows-latest, platform: windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and validate synthetic artifacts
+        env:
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          PY=python3
+          command -v python3 >/dev/null 2>&1 || PY=python
+          out="$RUNNER_TEMP/castable-release-dry-run"
+          "$PY" scripts/release/make_dry_run.py --output-dir "$out" --version "$VERSION" --channel "$CHANNEL"
+          "$PY" scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
+          "$PY" scripts/release/generate_release_notes.py --manifest "$out/release-manifest.json"
+          "$PY" scripts/release/generate_checksums.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
+          "$PY" scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --require-checksums-file
+          "$PY" scripts/release/smoke_test.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --runner-platform "$PLATFORM"
+          "$PY" scripts/release/upload_candidate.py --tag "v$VERSION" --manifest "$out/release-manifest.json" --artifact-dir "$out" --dry-run

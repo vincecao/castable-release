@@ -1,0 +1,91 @@
+name: Validate release candidate
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      require-signed:
+        type: boolean
+        default: false
+      allow-android:
+        type: boolean
+        default: false
+    outputs:
+      manifest-sha256:
+        description: SHA-256 of the validated release manifest
+        value: ${{ jobs.metadata.outputs.manifest-sha256 }}
+      inventory-sha256:
+        description: SHA-256 of the validated release asset inventory
+        value: ${{ jobs.metadata.outputs.inventory-sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    outputs:
+      manifest-sha256: ${{ steps.fingerprint.outputs.manifest-sha256 }}
+      inventory-sha256: ${{ steps.fingerprint.outputs.inventory-sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --clobber
+          test -s dist/release-manifest.json
+      - name: Validate release contract
+        env:
+          REQUIRE_SIGNED: ${{ inputs['require-signed'] }}
+          ALLOW_ANDROID: ${{ inputs['allow-android'] }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          args=(--manifest dist/release-manifest.json --artifact-dir dist --require-checksums-file --expected-tag "$TAG")
+          [[ "$REQUIRE_SIGNED" == true ]] && args+=(--require-signed)
+          [[ "$ALLOW_ANDROID" == true ]] && args+=(--allow-android)
+          python3 scripts/release/validate_release.py "${args[@]}"
+      - name: Fingerprint the validated release
+        id: fingerprint
+        run: python3 scripts/release/fingerprint_release.py --artifact-dir dist >> "$GITHUB_OUTPUT"
+
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux }
+          - { os: macos-latest, platform: macos }
+          - { os: windows-latest, platform: windows }
+          - { os: ubuntu-latest, platform: android }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --clobber
+      - name: Run native artifact smoke checks
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ANDROID_RELEASE_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+          RELEASE_GPG_KEY_FINGERPRINT: ${{ vars.RELEASE_GPG_KEY_FINGERPRINT }}
+          RELEASE_GPG_PUBLIC_KEY: ${{ vars.RELEASE_GPG_PUBLIC_KEY }}
+        run: |
+          PY=python3
+          command -v python3 >/dev/null 2>&1 || PY=python
+          "$PY" scripts/release/smoke_test.py --manifest dist/release-manifest.json --artifact-dir dist --runner-platform "$PLATFORM"

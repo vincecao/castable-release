@@ -1,0 +1,60 @@
+name: Release infrastructure CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-infra-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  contract-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Compile Python tooling
+        run: python3 -m py_compile scripts/release/*.py
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Run a complete local dry run
+        run: |
+          out="$RUNNER_TEMP/dry-run"
+          python3 scripts/release/make_dry_run.py --output-dir "$out"
+          python3 scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
+          python3 scripts/release/generate_release_notes.py --manifest "$out/release-manifest.json"
+          python3 scripts/release/generate_checksums.py --manifest "$out/release-manifest.json" --artifact-dir "$out"
+          python3 scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --require-checksums-file
+          python3 scripts/release/smoke_test.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --runner-platform linux
+          python3 scripts/release/upload_candidate.py --tag v0.0.1-alpha.1 --manifest "$out/release-manifest.json" --artifact-dir "$out" --dry-run
+
+  cross-platform-dry-run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux }
+          - { os: macos-latest, platform: macos }
+          - { os: windows-latest, platform: windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Exercise smoke validation on this platform
+        run: |
+          PY=python3
+          command -v python3 >/dev/null 2>&1 || PY=python
+          out="$RUNNER_TEMP/dry-run"
+          "$PY" scripts/release/make_dry_run.py --output-dir "$out"
+          "$PY" scripts/release/smoke_test.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --runner-platform "${{ matrix.platform }}"
