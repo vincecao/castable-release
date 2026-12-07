@@ -19,7 +19,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from release_contract import artifact_extension, load_manifest
+from release_contract import ALLOWED_SIGNATURE_METHODS, PRIMARY_KINDS_REQUIRING_SIGNATURE, artifact_extension, load_manifest
 
 OLE_COMPOUND_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
@@ -197,16 +197,25 @@ def verify_android_signature(path: Path, method: str, expected_sha256: str) -> s
     return None
 
 
-def verify_detached_signature(path: Path, detached: str | None, expected_fingerprint: str) -> str | None:
+def verify_detached_signature(path: Path, detached: str | None, expected_fingerprint: str, public_key: str) -> str | None:
     if not detached:
         return "gpg-signed artifact is missing detached signature evidence"
     expected = normalize_fingerprint(expected_fingerprint)
     if not expected:
         return "GPG signature verification requires RELEASE_GPG_KEY_FINGERPRINT"
+    if not public_key.strip():
+        return "GPG signature verification requires RELEASE_GPG_PUBLIC_KEY"
     gpg = shutil.which("gpg")
     if not gpg:
         return "gpg is not available for detached-signature verification"
-    result = run([gpg, "--batch", "--status-fd", "1", "--verify", str(path.parent / detached), str(path)])
+    with tempfile.TemporaryDirectory() as gnupg_home:
+        home = Path(gnupg_home)
+        key_file = home / "release-public-key.asc"
+        key_file.write_text(public_key, encoding="utf-8")
+        imported = run([gpg, "--batch", "--homedir", str(home), "--import", str(key_file)])
+        if imported.returncode != 0:
+            return f"release public key import failed: {imported.stdout.strip()}"
+        result = run([gpg, "--batch", "--homedir", str(home), "--status-fd", "1", "--verify", str(path.parent / detached), str(path)])
     if result.returncode != 0:
         return f"detached signature verification failed: {result.stdout.strip()}"
     match = re.search(r"\[GNUPG:\] VALIDSIG ([0-9A-Fa-f]+)", result.stdout)
@@ -224,6 +233,7 @@ def verify_platform_signature(
     *,
     android_cert_sha256: str = "",
     gpg_key_fingerprint: str = "",
+    gpg_public_key: str = "",
 ) -> str | None:
     signature = artifact.get("signature", {})
     if signature.get("status") != "signed":
@@ -231,9 +241,11 @@ def verify_platform_signature(
     platform_name = artifact.get("platform")
     method = signature.get("method")
     extension = artifact_extension(path.name)
+    if method not in ALLOWED_SIGNATURE_METHODS.get(platform_name, set()):
+        return f"unsupported {platform_name} signature method {method!r}"
 
     if method == "gpg":
-        return verify_detached_signature(path, signature.get("file"), gpg_key_fingerprint)
+        return verify_detached_signature(path, signature.get("file"), gpg_key_fingerprint, gpg_public_key)
     if platform_name == "windows" and host_platform.system() == "Windows":
         command = [
             "powershell", "-NoProfile", "-Command",
@@ -258,7 +270,7 @@ def verify_platform_signature(
         ("windows", "windows"), ("macos", "darwin"), ("android", "linux"), ("android", "darwin")
     }:
         return f"no {platform_name} signature verifier available"
-    return None
+    return f"no {platform_name} signature verifier available"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -269,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--all", action="store_true", help="inspect every artifact rather than only this runner's platform")
     parser.add_argument("--android-cert-sha256", default=os.environ.get("ANDROID_RELEASE_CERT_SHA256", ""))
     parser.add_argument("--gpg-key-fingerprint", default=os.environ.get("RELEASE_GPG_KEY_FINGERPRINT", ""))
+    parser.add_argument("--gpg-public-key", default=os.environ.get("RELEASE_GPG_PUBLIC_KEY", ""))
     args = parser.parse_args(argv)
 
     try:
@@ -287,8 +300,12 @@ def main(argv: list[str] | None = None) -> int:
         mode = artifact.get("smoke", "inspect")
         path = args.artifact_dir / name
         if mode == "none":
-            print(f"skip {name}: smoke disabled")
-            skipped += 1
+            if artifact.get("kind") in PRIMARY_KINDS_REQUIRING_SIGNATURE:
+                failures.append(f"{name}: publishable binary artifacts require smoke inspection")
+                print(f"fail {name}: publishable binary artifacts require smoke inspection")
+            else:
+                print(f"skip {name}: smoke disabled")
+                skipped += 1
             continue
         if mode == "execute":
             failures.append(f"{name}: execute smoke is declared but no safe install command is defined")
@@ -303,6 +320,7 @@ def main(argv: list[str] | None = None) -> int:
                 artifact,
                 android_cert_sha256=args.android_cert_sha256,
                 gpg_key_fingerprint=args.gpg_key_fingerprint,
+                gpg_public_key=args.gpg_public_key,
             )
             if signature_error:
                 failures.append(f"{name}: {signature_error}")

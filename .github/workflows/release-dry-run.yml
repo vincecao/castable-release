@@ -50,9 +50,3 @@ jobs:
           "$PY" scripts/release/validate_release.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --require-checksums-file
           "$PY" scripts/release/smoke_test.py --manifest "$out/release-manifest.json" --artifact-dir "$out" --runner-platform "$PLATFORM"
           "$PY" scripts/release/upload_candidate.py --tag "v$VERSION" --manifest "$out/release-manifest.json" --artifact-dir "$out" --dry-run
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-dry-run-${{ matrix.platform }}
-          path: ${{ runner.temp }}/castable-release-dry-run/
-          if-no-files-found: error
-          retention-days: 7

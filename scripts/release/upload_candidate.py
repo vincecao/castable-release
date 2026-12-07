@@ -28,11 +28,6 @@ def run(command: list[str], *, check: bool = True, env: dict[str, str] | None = 
     return result
 
 
-def gh_json(command: list[str]) -> dict:
-    result = run(command)
-    return json.loads(result.stdout)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default="vincecao/castable-release")
@@ -134,6 +129,14 @@ def main(argv: list[str] | None = None) -> int:
             upload.append("--clobber")
         upload.extend(str(args.artifact_dir / name) for name in files)
         run(upload)
+        run([
+            "gh", "release", "edit", args.tag,
+            "--repo", args.repo,
+            "--title", manifest["title"],
+            "--notes-file", str(notes),
+            "--draft=true",
+            "--prerelease=" + ("true" if manifest["channel"] != "stable" else "false"),
+        ])
 
         if args.dispatch:
             run([

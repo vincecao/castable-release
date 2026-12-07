@@ -41,6 +41,12 @@ SIGNATURE_METHODS = {
     "jarsigner",
     "none",
 }
+ALLOWED_SIGNATURE_METHODS = {
+    "windows": {"authenticode"},
+    "macos": {"codesign-notarized"},
+    "linux": {"gpg"},
+    "android": {"apksigner"},
+}
 SMOKE_MODES = {"inspect", "execute", "none"}
 
 TOP_LEVEL_PROPERTIES = {
@@ -317,6 +323,14 @@ def validate_manifest(
     run_url = source.get("workflowRunUrl")
     if not _is_non_empty_string(run_url) or not run_url.startswith("https://github.com/"):
         errors.append("source.workflowRunUrl must be a GitHub HTTPS URL")
+    elif (
+        _is_non_empty_string(repository)
+        and REPOSITORY_RE.match(repository)
+        and (isinstance(run_id, int) or (_is_non_empty_string(run_id) and run_id.isdigit()))
+    ):
+        expected_run_url = f"https://github.com/{repository}/actions/runs/{run_id}"
+        if run_url != expected_run_url:
+            errors.append(f"source.workflowRunUrl must be {expected_run_url}")
     if not _is_non_empty_string(source.get("workflow")):
         errors.append("source.workflow is required")
 
@@ -395,12 +409,18 @@ def validate_manifest(
             errors.append(f"{name}: signature.status must be one of {sorted(SIGNATURE_STATUSES)}")
         if method not in SIGNATURE_METHODS:
             errors.append(f"{name}: signature.method must be one of {sorted(SIGNATURE_METHODS)}")
+        if status == "signed" and method not in ALLOWED_SIGNATURE_METHODS.get(platform, set()):
+            errors.append(f"{name}: signature.method {method!r} is not valid for {platform}")
+        elif status != "signed" and method != "none":
+            errors.append(f"{name}: signature.method must be 'none' unless status is signed")
         signature_file = signature.get("file")
         if signature_file is not None:
             relative = _as_path(signature_file)
-            if relative is None:
-                errors.append(f"{name}: signature.file must be a safe relative path")
+            if relative is None or len(relative.parts) != 1:
+                errors.append(f"{name}: signature.file must be a top-level file name")
             else:
+                if relative.name not in {f"{name}.sig", f"{name}.asc"}:
+                    errors.append(f"{name}: signature.file must be {name}.sig or {name}.asc")
                 allowed_upload_files.add(str(relative))
                 if not (artifact_dir / relative).is_file():
                     errors.append(f"{name}: signature file {relative} is missing")
@@ -415,11 +435,14 @@ def validate_manifest(
         ):
             errors.append(f"{name}: publication requires a platform signature")
 
-        if kind in KINDS_REQUIRING_SBOM:
-            sbom_value = artifact.get("sbom")
-            sbom_relative = _as_path(sbom_value)
-            if sbom_relative is None:
-                errors.append(f"{name}: sbom is required")
+        expected_sbom = f"{name}.cdx.json"
+        sbom_value = artifact.get("sbom")
+        sbom_relative = _as_path(sbom_value) if sbom_value is not None else None
+        if sbom_value is None and kind in KINDS_REQUIRING_SBOM:
+            errors.append(f"{name}: sbom is required")
+        elif sbom_value is not None:
+            if sbom_relative is None or len(sbom_relative.parts) != 1 or str(sbom_relative) != expected_sbom:
+                errors.append(f"{name}: sbom must be {expected_sbom}")
             else:
                 allowed_upload_files.add(str(sbom_relative))
                 sbom_path = artifact_dir / sbom_relative
@@ -429,8 +452,9 @@ def validate_manifest(
                     errors.extend(validate_sbom(sbom_path))
 
         notices_relative = _as_path(artifact.get("notices"))
-        if notices_relative is None:
-            errors.append(f"{name}: notices file is required")
+        expected_notices = f"Castable-{version}-third-party-notices.txt" if version else None
+        if notices_relative is None or len(notices_relative.parts) != 1 or (expected_notices and str(notices_relative) != expected_notices):
+            errors.append(f"{name}: notices must be {expected_notices or 'a top-level file'}")
         else:
             allowed_upload_files.add(str(notices_relative))
             notices_path = artifact_dir / notices_relative
@@ -442,17 +466,19 @@ def validate_manifest(
         corresponding = artifact.get("correspondingSource")
         if corresponding is not None:
             corresponding_relative = _as_path(corresponding)
-            if corresponding_relative is None:
-                errors.append(f"{name}: correspondingSource must be a safe relative path")
+            expected_sources = {f"{name}.source.tar.gz", f"{name}.source.zip"}
+            if corresponding_relative is None or len(corresponding_relative.parts) != 1 or str(corresponding_relative) not in expected_sources:
+                errors.append(f"{name}: correspondingSource must be {name}.source.tar.gz or {name}.source.zip")
             else:
                 allowed_upload_files.add(str(corresponding_relative))
                 if not (artifact_dir / corresponding_relative).is_file():
                     errors.append(f"{name}: corresponding source {corresponding_relative} is missing")
-                elif artifact_extension(str(corresponding_relative)) not in {"tar.gz", "zip"}:
-                    errors.append(f"{name}: corresponding source must be a tar.gz or zip archive")
 
-        if artifact.get("smoke") not in SMOKE_MODES:
+        smoke_mode = artifact.get("smoke")
+        if smoke_mode not in SMOKE_MODES:
             errors.append(f"{name}: smoke must be one of {sorted(SMOKE_MODES)}")
+        elif smoke_mode == "none" and kind in PRIMARY_KINDS_REQUIRING_SIGNATURE:
+            errors.append(f"{name}: publishable binary artifacts require smoke inspection")
 
     # The upload directory is an allowlist, not a staging area for arbitrary files.
     for path in sorted(artifact_dir.rglob("*")):
