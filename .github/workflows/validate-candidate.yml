@@ -1,0 +1,26 @@
+name: Validate uploaded candidate
+
+on:
+  repository_dispatch:
+    types: [castable-release-candidate]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release tag to validate
+        type: string
+        required: true
+      allow-android:
+        description: Validate an explicitly approved public Android APK candidate
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/validate-release.yml
+    with:
+      tag: ${{ inputs.tag || github.event.client_payload.tag }}
+      require-signed: false
+      allow-android: ${{ inputs['allow-android'] || false }}

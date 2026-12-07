@@ -1,0 +1,55 @@
+name: Publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release tag to publish after validation
+        type: string
+        required: true
+      allow-android:
+        description: Publish an explicitly approved Android APK
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/validate-release.yml
+    with:
+      tag: ${{ inputs.tag }}
+      require-signed: true
+      allow-android: ${{ inputs['allow-android'] }}
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: public-release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Verify draft and channel before publication
+        run: |
+          mkdir -p release-check
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-check --clobber --pattern release-manifest.json
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,prerelease > release-check/state.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path('release-check/release-manifest.json').read_text())
+          state = json.loads(Path('release-check/state.json').read_text())
+          if not state.get('isDraft'):
+              raise SystemExit('release is not a draft; refusing to republish')
+          expected_prerelease = manifest['channel'] != 'stable'
+          if state.get('prerelease') != expected_prerelease:
+              raise SystemExit(f"prerelease flag is {state.get('prerelease')}, expected {expected_prerelease}")
+          if manifest['channel'] == 'test':
+              raise SystemExit('test-channel releases cannot be published')
+          PY
+      - name: Publish the validated draft
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

@@ -1,0 +1,73 @@
+name: Validate release candidate
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      require-signed:
+        type: boolean
+        default: false
+      allow-android:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --clobber
+          test -s dist/release-manifest.json
+      - name: Validate release contract
+        env:
+          REQUIRE_SIGNED: ${{ inputs['require-signed'] }}
+          ALLOW_ANDROID: ${{ inputs['allow-android'] }}
+        run: |
+          args=(--manifest dist/release-manifest.json --artifact-dir dist --require-checksums-file)
+          [[ "$REQUIRE_SIGNED" == true ]] && args+=(--require-signed)
+          [[ "$ALLOW_ANDROID" == true ]] && args+=(--allow-android)
+          python3 scripts/release/validate_release.py "${args[@]}"
+
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux }
+          - { os: macos-latest, platform: macos }
+          - { os: windows-latest, platform: windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --clobber
+      - name: Run native artifact smoke checks
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          PY=python3
+          command -v python3 >/dev/null 2>&1 || PY=python
+          "$PY" scripts/release/smoke_test.py --manifest dist/release-manifest.json --artifact-dir dist --runner-platform "$PLATFORM"

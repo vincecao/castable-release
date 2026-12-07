@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vincecao/castable-release/schemas/release-manifest.schema.json",
+  "title": "Castable release manifest",
+  "type": "object",
+  "required": ["schemaVersion", "app", "version", "tag", "channel", "title", "createdAt", "source", "artifacts"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "app": {"const": "castable-receiver"},
+    "version": {"type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"},
+    "tag": {"type": "string", "pattern": "^v"},
+    "channel": {"enum": ["stable", "alpha", "beta", "rc", "test"]},
+    "title": {"type": "string", "minLength": 1},
+    "createdAt": {"type": "string", "format": "date-time"},
+    "source": {
+      "type": "object",
+      "required": ["repository", "commit", "workflowRunId", "workflowRunUrl", "workflow"],
+      "additionalProperties": false,
+      "properties": {
+        "repository": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "workflowRunId": {"type": ["integer", "string"]},
+        "workflowRunUrl": {"type": "string", "pattern": "^https://github.com/"},
+        "workflow": {"type": "string", "minLength": 1},
+        "job": {"type": "string", "minLength": 1}
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["file", "platform", "arch", "kind", "sha256", "size", "public", "signature", "notices", "smoke"],
+        "additionalProperties": false,
+        "properties": {
+          "file": {"type": "string", "minLength": 1},
+          "platform": {"enum": ["windows", "macos", "linux", "android"]},
+          "arch": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["installer", "package", "binary", "apk", "source-archive"]},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "size": {"type": "integer", "minimum": 1},
+          "public": {"const": true},
+          "signature": {
+            "type": "object",
+            "required": ["status", "method"],
+            "additionalProperties": false,
+            "properties": {
+              "status": {"enum": ["signed", "unsigned", "not-required"]},
+              "method": {"enum": ["authenticode", "codesign-notarized", "gpg", "apksigner", "jarsigner", "none"]},
+              "file": {"type": "string"}
+            }
+          },
+          "sbom": {"type": "string"},
+          "notices": {"type": "string", "minLength": 1},
+          "correspondingSource": {"type": "string"},
+          "smoke": {"enum": ["inspect", "execute", "none"]}
+        }
+      }
+    }
+  }
+}
