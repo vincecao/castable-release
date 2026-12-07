@@ -18,6 +18,7 @@ SHA-256, and writes `release-manifest.json`.
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -37,25 +38,25 @@ from release_contract import (
 
 
 def parse_spec(spec: str) -> dict[str, str]:
-    parts = spec.rsplit(":", 5)
-    if len(parts) < 4:
-        raise ValueError(f"invalid artifact spec {spec!r}; expected PATH:PLATFORM:ARCH:KIND")
-    while len(parts) < 6:
-        parts.append("")
-    path, platform, arch, kind, status, method = parts
-    status = status or "unsigned"
-    method = method or "none"
-    if status not in SIGNATURE_STATUSES:
-        raise ValueError(f"{spec}: unsupported signature status {status!r}")
-    if method not in SIGNATURE_METHODS:
-        raise ValueError(f"{spec}: unsupported signature method {method!r}")
+    platforms = "|".join(sorted({"windows", "macos", "linux", "android"}))
+    kinds = "|".join(sorted({"installer", "package", "binary", "apk", "source-archive"}))
+    statuses = "|".join(sorted(SIGNATURE_STATUSES))
+    methods = "|".join(sorted(SIGNATURE_METHODS))
+    match = re.fullmatch(
+        rf"(?P<path>.+):(?P<platform>{platforms}):(?P<arch>[^:]+):(?P<kind>{kinds})"
+        rf"(?::(?P<status>{statuses})(?::(?P<method>{methods}))?)?",
+        spec,
+    )
+    if not match:
+        raise ValueError(f"invalid artifact spec {spec!r}; expected PATH:PLATFORM:ARCH:KIND[:SIGNATURE_STATUS[:SIGNATURE_METHOD]]")
+    parts = match.groupdict()
     return {
-        "path": path,
-        "platform": platform,
-        "arch": arch,
-        "kind": kind,
-        "status": status,
-        "method": method,
+        "path": parts["path"],
+        "platform": parts["platform"],
+        "arch": parts["arch"],
+        "kind": parts["kind"],
+        "status": parts.get("status") or "unsigned",
+        "method": parts.get("method") or "none",
     }
 
 

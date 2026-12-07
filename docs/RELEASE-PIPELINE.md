@@ -36,9 +36,9 @@ python3 scripts/release/upload_candidate.py --tag v0.0.1-alpha.1 --manifest "$ou
 ## Platform checks
 
 - Windows: PE/MSI structure and Authenticode verification when signed on Windows.
-- macOS: zip app-bundle structure/codesign where applicable and DMG mount inspection on macOS.
-- Linux: AppImage ELF, Debian/RPM/archive structure and detached-signature verification when supplied.
-- Android: APK zip structure and `apksigner` verification when available; public Android is opt-in only.
+- macOS: zip app-bundle structure/codesign plus notarization assessment where applicable, and DMG mount/signature inspection on macOS.
+- Linux: AppImage ELF, Debian/RPM/archive structure and detached-signature verification against the repository-pinned `RELEASE_GPG_KEY_FINGERPRINT` when supplied.
+- Android: APK zip structure and `apksigner` verification against the repository-pinned `ANDROID_RELEASE_CERT_SHA256`; public Android is opt-in only.
 
 ## Future integrations
 

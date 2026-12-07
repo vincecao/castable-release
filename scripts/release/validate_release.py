@@ -17,6 +17,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-signed", action="store_true", help="fail unsigned publishable artifacts")
     parser.add_argument("--allow-android", action="store_true", help="permit explicitly approved Android APK artifacts")
     parser.add_argument("--require-checksums-file", action="store_true", help="require SHA256SUMS to exist and match")
+    parser.add_argument("--expected-tag", help="release tag that the downloaded manifest must declare")
     args = parser.parse_args(argv)
 
     try:
@@ -30,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         require_signed=args.require_signed,
         allow_android=args.allow_android,
         require_checksums_file=args.require_checksums_file,
+        expected_tag=args.expected_tag,
     )
     if errors:
         print("release contract validation failed:", file=sys.stderr)

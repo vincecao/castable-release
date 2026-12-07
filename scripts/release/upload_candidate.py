@@ -109,6 +109,13 @@ def main(argv: list[str] | None = None) -> int:
             release = json.loads(view.stdout)
             if not release.get("isDraft"):
                 raise RuntimeError(f"{args.tag} is already published; candidates may only update a draft")
+            existing_assets = {asset.get("name") for asset in release.get("assets", [])}
+            duplicates = sorted(existing_assets.intersection(files))
+            if duplicates and not args.replace_existing:
+                raise RuntimeError(
+                    "draft release already contains asset(s) " + ", ".join(duplicates) +
+                    "; pass --replace-existing after confirming the partial upload should be replaced"
+                )
         else:
             create = [
                 "gh", "release", "create", args.tag,
@@ -129,11 +136,12 @@ def main(argv: list[str] | None = None) -> int:
         run(upload)
 
         if args.dispatch:
-            payload = json.dumps({"tag": args.tag, "channel": manifest["channel"]})
             run([
                 "gh", "api", f"repos/{args.repo}/dispatches",
                 "-f", "event_type=castable-release-candidate",
-                "-f", f"client_payload={payload}",
+                "-F", f"client_payload[tag]={args.tag}",
+                "-F", f"client_payload[channel]={manifest['channel']}",
+                "-F", f"client_payload[allowAndroid]={str(args.allow_android).lower()}",
             ])
     except (RuntimeError, json.JSONDecodeError) as error:
         print(error, file=sys.stderr)

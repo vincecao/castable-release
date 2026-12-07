@@ -22,7 +22,7 @@ NOTES_NAME = "RELEASE_NOTES.md"
 
 SEMVER_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-((?:0|[1-9A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9A-Za-z-][0-9A-Za-z-]*))*))?"
+    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
     r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
 )
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -42,6 +42,34 @@ SIGNATURE_METHODS = {
     "none",
 }
 SMOKE_MODES = {"inspect", "execute", "none"}
+
+TOP_LEVEL_PROPERTIES = {
+    "schemaVersion",
+    "app",
+    "version",
+    "tag",
+    "channel",
+    "title",
+    "createdAt",
+    "source",
+    "artifacts",
+}
+SOURCE_PROPERTIES = {"repository", "commit", "workflowRunId", "workflowRunUrl", "workflow", "job"}
+ARTIFACT_PROPERTIES = {
+    "file",
+    "platform",
+    "arch",
+    "kind",
+    "sha256",
+    "size",
+    "public",
+    "signature",
+    "sbom",
+    "notices",
+    "correspondingSource",
+    "smoke",
+}
+SIGNATURE_PROPERTIES = {"status", "method", "file"}
 
 ARCHES_BY_PLATFORM = {
     "windows": {"x64", "arm64"},
@@ -221,6 +249,11 @@ def validate_sbom(path: Path) -> list[str]:
     return errors
 
 
+def _reject_unknown_properties(value: dict[str, Any], allowed: set[str], where: str, errors: list[str]) -> None:
+    for key in sorted(set(value) - allowed):
+        errors.append(f"{where}: unknown property {key!r}")
+
+
 def validate_manifest(
     manifest: dict[str, Any],
     artifact_dir: Path,
@@ -228,6 +261,7 @@ def validate_manifest(
     require_signed: bool = False,
     allow_android: bool = False,
     require_checksums_file: bool = False,
+    expected_tag: str | None = None,
 ) -> list[str]:
     """Return every contract violation found in *manifest* and *artifact_dir*.
 
@@ -237,6 +271,7 @@ def validate_manifest(
     """
 
     errors: list[str] = []
+    _reject_unknown_properties(manifest, TOP_LEVEL_PROPERTIES, "manifest", errors)
     if manifest.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"schemaVersion must be {SCHEMA_VERSION}")
     if manifest.get("app") != APP_ID:
@@ -257,6 +292,8 @@ def validate_manifest(
     tag = manifest.get("tag")
     if version and tag != f"v{version}":
         errors.append(f"tag must be v{version}")
+    if expected_tag is not None and tag != expected_tag:
+        errors.append(f"tag must match the downloaded release tag {expected_tag!r}")
     if not _is_non_empty_string(manifest.get("title")):
         errors.append("title is required")
     if not _valid_iso8601(manifest.get("createdAt")):
@@ -266,6 +303,8 @@ def validate_manifest(
     if not isinstance(source, dict):
         errors.append("source object is required")
         source = {}
+    else:
+        _reject_unknown_properties(source, SOURCE_PROPERTIES, "source", errors)
     repository = source.get("repository")
     if not _is_non_empty_string(repository) or not REPOSITORY_RE.match(repository):
         errors.append("source.repository must be an owner/repository name")
@@ -288,12 +327,12 @@ def validate_manifest(
 
     seen: set[str] = set()
     allowed_upload_files = {MANIFEST_NAME, CHECKSUMS_NAME, NOTES_NAME}
-    primary_files: list[tuple[dict[str, Any], Path]] = []
     for index, artifact in enumerate(artifacts):
         where = f"artifacts[{index}]"
         if not isinstance(artifact, dict):
             errors.append(f"{where} must be an object")
             continue
+        _reject_unknown_properties(artifact, ARTIFACT_PROPERTIES, where, errors)
         name = artifact.get("file")
         platform = artifact.get("platform")
         arch = artifact.get("arch")
@@ -343,12 +382,13 @@ def validate_manifest(
                 errors.append(f"{name}: sha256 must be lowercase hex")
             elif sha256_file(path) != digest:
                 errors.append(f"{name}: SHA-256 mismatch")
-            primary_files.append((artifact, path))
 
         signature = artifact.get("signature")
         if not isinstance(signature, dict):
             errors.append(f"{where}.signature object is required")
             signature = {}
+        else:
+            _reject_unknown_properties(signature, SIGNATURE_PROPERTIES, f"{where}.signature", errors)
         status = signature.get("status")
         method = signature.get("method")
         if status not in SIGNATURE_STATUSES:
@@ -366,6 +406,8 @@ def validate_manifest(
                     errors.append(f"{name}: signature file {relative} is missing")
         if status == "signed" and method == "none":
             errors.append(f"{name}: signed artifacts need a concrete signature method")
+        if status == "signed" and method == "gpg" and signature_file is None:
+            errors.append(f"{name}: gpg-signed artifacts need signature.file evidence")
         if (
             require_signed
             and kind in PRIMARY_KINDS_REQUIRING_SIGNATURE
@@ -429,10 +471,18 @@ def validate_manifest(
         except (OSError, ValueError) as error:
             errors.append(str(error))
         else:
-            for artifact, path in primary_files:
-                digest = checksums.get(path.name)
-                if digest != artifact.get("sha256"):
-                    errors.append(f"{path.name}: SHA256SUMS entry is missing or incorrect")
+            expected_names = expected_upload_files(manifest) - {CHECKSUMS_NAME}
+            actual_names = set(checksums)
+            for name in sorted(expected_names - actual_names):
+                errors.append(f"{name}: SHA256SUMS entry is missing")
+            for name in sorted(actual_names - expected_names):
+                errors.append(f"{name}: SHA256SUMS entry is outside the release allowlist")
+            for name in sorted(expected_names & actual_names):
+                path = artifact_dir / name
+                if not path.is_file():
+                    errors.append(f"{name}: file in SHA256SUMS is missing")
+                elif sha256_file(path) != checksums[name]:
+                    errors.append(f"{name}: SHA256SUMS digest is incorrect")
     elif require_checksums_file:
         errors.append(f"{CHECKSUMS_NAME} is missing")
 

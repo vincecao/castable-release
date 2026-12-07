@@ -32,24 +32,40 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
+      ALLOW_ANDROID: ${{ inputs['allow-android'] }}
+      EXPECTED_MANIFEST_SHA256: ${{ needs.validate.outputs.manifest-sha256 }}
+      EXPECTED_INVENTORY_SHA256: ${{ needs.validate.outputs.inventory-sha256 }}
     steps:
-      - name: Verify draft and channel before publication
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download release assets
         run: |
-          mkdir -p release-check
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-check --clobber --pattern release-manifest.json
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,prerelease > release-check/state.json
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --clobber
+      - name: Revalidate the approved artifact set
+        run: |
+          python3 scripts/release/fingerprint_release.py \
+            --artifact-dir dist \
+            --expect-manifest-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --expect-inventory-sha256 "$EXPECTED_INVENTORY_SHA256"
+          args=(--manifest dist/release-manifest.json --artifact-dir dist --require-checksums-file --require-signed --expected-tag "$TAG")
+          [[ "$ALLOW_ANDROID" == true ]] && args+=(--allow-android)
+          python3 scripts/release/validate_release.py "${args[@]}"
+      - name: Verify draft state and publish
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease > dist/state.json
           python3 - <<'PY'
           import json
           from pathlib import Path
-          manifest = json.loads(Path('release-check/release-manifest.json').read_text())
-          state = json.loads(Path('release-check/state.json').read_text())
+          manifest = json.loads(Path('dist/release-manifest.json').read_text())
+          state = json.loads(Path('dist/state.json').read_text())
           if not state.get('isDraft'):
               raise SystemExit('release is not a draft; refusing to republish')
           expected_prerelease = manifest['channel'] != 'stable'
-          if state.get('prerelease') != expected_prerelease:
-              raise SystemExit(f"prerelease flag is {state.get('prerelease')}, expected {expected_prerelease}")
+          if state.get('isPrerelease') != expected_prerelease:
+              raise SystemExit(f"prerelease flag is {state.get('isPrerelease')}, expected {expected_prerelease}")
           if manifest['channel'] == 'test':
               raise SystemExit('test-channel releases cannot be published')
           PY
-      - name: Publish the validated draft
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

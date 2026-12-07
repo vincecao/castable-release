@@ -23,4 +23,4 @@ jobs:
     with:
       tag: ${{ inputs.tag || github.event.client_payload.tag }}
       require-signed: false
-      allow-android: ${{ inputs['allow-android'] || false }}
+      allow-android: ${{ inputs['allow-android'] || github.event.client_payload.allowAndroid || false }}

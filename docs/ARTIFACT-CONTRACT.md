@@ -39,11 +39,11 @@ Android App Bundles (`.aab`) are never public artifacts. Google Play closed-test
 
 ## Signatures
 
-A manifest records `signed`, `unsigned` or `not-required` plus the verification method. Draft candidates may be uploaded unsigned so validation can be tested, but publication uses `--require-signed` and fails closed for installers, packages, binaries and APKs. Build provenance attestations supplement but never replace platform signing or notarization.
+A manifest records `signed`, `unsigned` or `not-required` plus the verification method. Draft candidates may be uploaded unsigned so validation can be tested, but publication uses `--require-signed` and fails closed for installers, packages, binaries and APKs. Platform verification is pinned to the release identity: Android validation compares the APK signer certificate SHA-256 with `ANDROID_RELEASE_CERT_SHA256`, and detached GPG validation compares the signer fingerprint with `RELEASE_GPG_KEY_FINGERPRINT`. macOS `codesign-notarized` artifacts must pass both code-signature and notarization assessment. Build provenance attestations supplement but never replace platform signing or notarization.
 
 ## Integrity, SBOM and notices
 
-The producer computes artifact SHA-256 before handoff. This repository recomputes it, checks exact size, verifies `SHA256SUMS`, requires a CycloneDX SBOM for primary binary artifacts, requires non-empty third-party notices, and keeps LGPL corresponding-source archives next to artifacts that require them.
+The producer computes artifact SHA-256 before handoff. This repository recomputes it, checks exact size, verifies `SHA256SUMS` as an exact signed inventory of every primary and required metadata file, requires a CycloneDX SBOM for primary binary artifacts, requires non-empty third-party notices, and keeps LGPL corresponding-source archives next to artifacts that require them.
 
 ## Provenance
 
