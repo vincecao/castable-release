@@ -4,7 +4,7 @@ This repository is the public distribution boundary. It validates and publishes 
 
 ## Stages
 
-1. **Build and verify in `castable-universal`.** Private source compilation, source-dependent tests and signing stay in trusted private/self-hosted environments.
+1. **Build and verify privately.** Private source compilation, source-dependent tests and signing stay in trusted private/self-hosted environments.
 2. **Reuse the verified artifact.** A manual handoff downloads artifacts from a selected completed private workflow run; it does not rebuild them.
 3. **Package the handoff.** The producer copies only explicitly listed files, normalizes names, computes SHA-256, attaches SBOMs/notices and writes `release-manifest.json` using this repository's public tooling.
 4. **Draft upload.** `upload_candidate.py` validates the allowlist and uploads to a draft release here. Authentication should be a GitHub App installation token scoped to `contents:write` on `vincecao/castable-release` only. A fine-grained PAT scoped to this repository is the fallback. The token never has private-repository access.

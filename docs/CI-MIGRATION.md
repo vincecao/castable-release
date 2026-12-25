@@ -18,7 +18,7 @@ private source repository's internal audit.
 6. Build, verification, signing, handoff, candidate validation and publication are
    separate stages.
 7. Publication fails closed on missing credentials, invalid versions, unexpected files,
-   invalid checksums, invalid provenance, missing notices/SBOMs or missing required
+   invalid checksums, private source details, missing notices/SBOMs or missing required
    signatures.
 
 ## Public release infrastructure
@@ -27,7 +27,7 @@ private source repository's internal audit.
 |---|---|---|---|---|---|---|
 | Release infrastructure CI | Public GitHub Ubuntu/macOS/Windows matrix | No | No | Free public CI. | Tests validator, checksums, manifest, notes, SBOM/notices and fail-closed behavior with synthetic fixtures. | P0 |
 | Dry-run release validation | Public GitHub matrix | No | No | Free public CI. | Exercises the complete contract without creating a tag, draft release or public release. | P0 |
-| Candidate validation | Public GitHub matrix | No | `GITHUB_TOKEN` read in this public repository only. | Free public CI. | Validates draft release artifacts, checksums, provenance, signatures and platform package structure before publication. | P0 |
+| Candidate validation | Public GitHub matrix | No | `GITHUB_TOKEN` read in this public repository only. | Free public CI. | Validates draft release artifacts, checksums, signatures and platform package structure before publication. | P0 |
 | Publication | Public GitHub Ubuntu | No | `GITHUB_TOKEN` write in this public repository only, protected by manual approval/environment. | Free public CI. | Separates validation from publication, revalidates after approval and refuses unsigned/unapproved artifacts. | P0 |
 | Future package/updater metadata generation | Public GitHub runners | No | Future repository-specific credentials only where required. | Free public CI for metadata validation; publisher credentials outside this design. | Generated metadata is validated locally before any future publisher integration. | P2 |
 

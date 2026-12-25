@@ -72,12 +72,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", required=True)
     parser.add_argument("--channel", required=True, choices=["stable", "alpha", "beta", "rc", "test"])
     parser.add_argument("--title")
-    parser.add_argument("--source-repository", required=True)
-    parser.add_argument("--commit", required=True)
-    parser.add_argument("--workflow-run-id", required=True)
-    parser.add_argument("--workflow-run-url", required=True)
-    parser.add_argument("--workflow", required=True)
-    parser.add_argument("--job")
     parser.add_argument("--artifact", action="append", required=True, help="PATH:PLATFORM:ARCH:KIND[:STATUS[:METHOD]]")
     parser.add_argument("--notices", type=Path, required=True, help="third-party notices file shared by the artifacts")
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -152,14 +146,6 @@ def main(argv: list[str] | None = None) -> int:
         "channel": args.channel,
         "title": args.title or f"Castable {args.version}",
         "createdAt": args.created_at or utc_now(),
-        "source": {
-            "repository": args.source_repository,
-            "commit": args.commit,
-            "workflowRunId": args.workflow_run_id,
-            "workflowRunUrl": args.workflow_run_url,
-            "workflow": args.workflow,
-            **({"job": args.job} if args.job else {}),
-        },
         "artifacts": artifacts,
     }
 

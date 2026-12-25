@@ -25,9 +25,7 @@ SEMVER_RE = re.compile(
     r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
     r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
 )
-COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 CHANNELS = {"stable", "alpha", "beta", "rc", "test"}
 PLATFORMS = {"windows", "macos", "linux", "android"}
@@ -57,10 +55,8 @@ TOP_LEVEL_PROPERTIES = {
     "channel",
     "title",
     "createdAt",
-    "source",
     "artifacts",
 }
-SOURCE_PROPERTIES = {"repository", "commit", "workflowRunId", "workflowRunUrl", "workflow", "job"}
 ARTIFACT_PROPERTIES = {
     "file",
     "platform",
@@ -304,35 +300,6 @@ def validate_manifest(
         errors.append("title is required")
     if not _valid_iso8601(manifest.get("createdAt")):
         errors.append("createdAt must be an ISO-8601 timestamp")
-
-    source = manifest.get("source")
-    if not isinstance(source, dict):
-        errors.append("source object is required")
-        source = {}
-    else:
-        _reject_unknown_properties(source, SOURCE_PROPERTIES, "source", errors)
-    repository = source.get("repository")
-    if not _is_non_empty_string(repository) or not REPOSITORY_RE.match(repository):
-        errors.append("source.repository must be an owner/repository name")
-    commit = source.get("commit")
-    if not _is_non_empty_string(commit) or not COMMIT_RE.match(commit):
-        errors.append("source.commit must be a full lowercase commit SHA")
-    run_id = source.get("workflowRunId")
-    if not (isinstance(run_id, int) or (_is_non_empty_string(run_id) and run_id.isdigit())):
-        errors.append("source.workflowRunId must be numeric")
-    run_url = source.get("workflowRunUrl")
-    if not _is_non_empty_string(run_url) or not run_url.startswith("https://github.com/"):
-        errors.append("source.workflowRunUrl must be a GitHub HTTPS URL")
-    elif (
-        _is_non_empty_string(repository)
-        and REPOSITORY_RE.match(repository)
-        and (isinstance(run_id, int) or (_is_non_empty_string(run_id) and run_id.isdigit()))
-    ):
-        expected_run_url = f"https://github.com/{repository}/actions/runs/{run_id}"
-        if run_url != expected_run_url:
-            errors.append(f"source.workflowRunUrl must be {expected_run_url}")
-    if not _is_non_empty_string(source.get("workflow")):
-        errors.append("source.workflow is required")
 
     artifacts = manifest.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:

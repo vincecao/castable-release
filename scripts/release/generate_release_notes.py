@@ -35,11 +35,8 @@ def render_notes(manifest: dict) -> str:
         )
     lines += [
         "",
-        "## Integrity and provenance",
+        "## Integrity",
         "",
-        f"* Source repository: `{manifest['source']['repository']}`",
-        f"* Source commit: `{manifest['source']['commit']}`",
-        f"* Build workflow: {manifest['source']['workflow']} ({manifest['source']['workflowRunUrl']})",
         "* Verify SHA-256 checksums before installation. `SHA256SUMS` covers the primary artifacts and required metadata.",
         "* CycloneDX SBOMs and third-party notices are attached next to the artifacts.",
     ]

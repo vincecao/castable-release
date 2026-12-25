@@ -8,7 +8,6 @@ Every candidate declares:
 
 - semantic `version` and matching tag `v<version>`;
 - channel `stable`, `alpha`, `beta`, `rc` or `test` (`test` can never publish);
-- full private source commit SHA, workflow name, run id and run URL;
 - a non-empty explicit artifact list;
 - per-artifact platform, architecture, kind, exact byte size, lowercase SHA-256, signature state, CycloneDX SBOM, notices file and smoke mode.
 
@@ -47,4 +46,4 @@ The producer computes artifact SHA-256 before handoff. This repository recompute
 
 ## Provenance
 
-The public manifest intentionally contains only provenance metadata: source repository name, commit SHA, workflow name/run id/run URL and optional job. It does not contain source code, secrets, signing material or sensitive logs.
+The manifest, notes and checksums say nothing about where a build came from: no source repository, commit, workflow run or build machine. Validation rejects a manifest with a `source` property. The private build repository keeps that record. Don't add it to a release's notes by hand either.
