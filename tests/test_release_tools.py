@@ -132,12 +132,12 @@ class ReleaseContractTests(unittest.TestCase):
             self.make_dry_run(directory)
             manifest = load_manifest(directory / "release-manifest.json")
             manifest["unexpectedTopLevel"] = True
-            manifest["source"]["unexpectedSource"] = True
+            manifest["source"] = {"repository": "example/private"}
             manifest["artifacts"][0]["unexpectedArtifact"] = True
             manifest["artifacts"][0]["signature"]["unexpectedSignature"] = True
             errors = validate_manifest(manifest, directory)
             self.assertTrue(any("manifest: unknown property 'unexpectedTopLevel'" in error for error in errors), errors)
-            self.assertTrue(any("source: unknown property 'unexpectedSource'" in error for error in errors), errors)
+            self.assertTrue(any("manifest: unknown property 'source'" in error for error in errors), errors)
             self.assertTrue(any("artifacts[0]: unknown property 'unexpectedArtifact'" in error for error in errors), errors)
             self.assertTrue(any("artifacts[0].signature: unknown property 'unexpectedSignature'" in error for error in errors), errors)
 

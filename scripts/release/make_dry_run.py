@@ -57,7 +57,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--version", default="0.0.1-alpha.1")
     parser.add_argument("--channel", default="alpha", choices=["stable", "alpha", "beta", "rc", "test"])
-    parser.add_argument("--commit", default="0" * 40)
     args = parser.parse_args(argv)
 
     script = Path(__file__).with_name("build_manifest.py")
@@ -69,12 +68,6 @@ def main(argv: list[str] | None = None) -> int:
             "--version", args.version,
             "--channel", args.channel,
             "--title", f"Castable {args.version} dry run",
-            "--source-repository", "vincecao/castable-universal",
-            "--commit", args.commit,
-            "--workflow-run-id", "0",
-            "--workflow-run-url", "https://github.com/vincecao/castable-universal/actions/runs/0",
-            "--workflow", "release dry run",
-            "--job", "synthetic artifacts",
             "--notices", str(notices),
             "--output-dir", str(args.output_dir),
             "--created-at", "2026-12-07T00:00:00Z",
